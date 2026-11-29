@@ -15,6 +15,7 @@ using Vintagestory.API.Util;
 using Vintagestory.Common;
 using Vintagestory.GameContent;
 using Vintagestory.Server;
+using Vintagestory.ServerMods.NoObf;
 using static Vintagestory.API.Config.GlobalConstants;
 
 namespace BlockyVehicleLib.Entities;
@@ -28,6 +29,7 @@ public class EntityVehicle : EntityChunky, IKinematicColliderTransformProvider
     public double[] qRotation;
     public double[] angVelocity = new double[4];
     public bool spawned = false;
+
     /*public Cuboidf[] CollisionBoxes;
     public Cuboidd[] DCollisionBoxes;*/
     public int[] blockIds;
@@ -50,7 +52,12 @@ public class EntityVehicle : EntityChunky, IKinematicColliderTransformProvider
         base.OnEntitySpawn();
         this.qRotation = Quaterniond.FromValues(0.0, 0.0, 0.0, 1.0);
     }
-    
+
+    public override void Initialize(EntityProperties properties, ICoreAPI api, long chunkindex3d)
+    {
+        base.Initialize(properties, api, chunkindex3d);
+    }
+
     public static EntityVehicle InitializeVehicle(EntityVehicle entity, BlockyVehicle dim)
     {
         entity.Code = new AssetLocation("blockyvehiclelib:vehicle");
@@ -62,17 +69,11 @@ public class EntityVehicle : EntityChunky, IKinematicColliderTransformProvider
         entity.qRotation = Quaterniond.FromValues(0.0, 0.0, 0.0, 1.0);
         entity.angVelocity = ConvertEulerAngles(0.0f, 0.0f, 0.0f);
         entity.angVelocity[3] = 0;
-        entity.Code = new AssetLocation("blockyvehiclelib:vehicle");
         entity.WatchedAttributes.SetAttribute("dim", new IntAttribute(dim.subDimensionId));
         entity.tickOffset = dim.subDimensionId % 100;
         BlockPos blockPos = new BlockPos(1);
         ((BlockyVehicle)entity.blocks).AdjustPosForSubDimension(ref blockPos);
-        //blockPos.X = 0 + dim.subDimensionId % 4096 /*0x1000*/ * 16384 /*0x4000*/ + 8192 /*0x2000*/;
-        //blockPos.Y = 0 + 8192 /*0x2000*/;
-        //blockPos.Z = 0 + dim.subDimensionId / 4096 /*0x1000*/ * 16384 /*0x4000*/ + 8192 /*0x2000*/;
         entity.localOrigin = blockPos;
-        //entity.minPos = new BlockPos(blockPos.X - dimRadius + 1, blockPos.Y - dimRadius + 1, blockPos.Z - dimRadius + 1, 1);
-        //entity.maxPos = new BlockPos(blockPos.X + dimRadius, blockPos.Y + dimRadius, blockPos.Z + dimRadius, 1);
         entity.spawned = true;
         return entity;
     }
@@ -128,7 +129,7 @@ public class EntityVehicle : EntityChunky, IKinematicColliderTransformProvider
         }
     }
 
-    public void SetVehicleColliders(Cuboidd[] collisionBoxes, int[] blockIds)
+    public void SetVehicleColliders(Cuboidd[] collisionBoxes, int[] blockIds, string newColliderCode)
     {
         if (collisionBoxes == null)
         {
@@ -146,7 +147,7 @@ public class EntityVehicle : EntityChunky, IKinematicColliderTransformProvider
         if (kinematicCollider != null)
         {
             Api.Logger.Event("Setting kinematic colliders");
-            kinematicCollider.SetCollisionBoxes(collisionBoxes, blockIds);
+            kinematicCollider.SetCollisionBoxes(collisionBoxes, blockIds, newColliderCode);
         }
         else
         {

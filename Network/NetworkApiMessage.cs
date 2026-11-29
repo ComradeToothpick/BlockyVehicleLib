@@ -40,7 +40,7 @@ namespace BlockyVehicleLib.Network
         [ProtoMember(3)] public BlockPos localOrigin;
         [ProtoMember(4)] public Vec3d vecPos;
         [ProtoMember(5)] public int[] blockIds;
-        [ProtoMember(6)] public long colliderId;
+        [ProtoMember(6)] public string colliderCode;
         [ProtoMember(7)] public long EntityId;
     }
     

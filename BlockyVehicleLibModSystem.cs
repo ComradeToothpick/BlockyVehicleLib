@@ -38,6 +38,7 @@ public class BlockyVehicleLibModSystem : ModSystem
     private Harmony harmony;
     private IServerNetworkChannel serverChannel;
     private IClientNetworkChannel clientChannel;
+    private int colliderCodeItterator = 0;
 
     public override void StartPre(ICoreAPI coreApi)
     {
@@ -255,13 +256,13 @@ public class BlockyVehicleLibModSystem : ModSystem
         
         entity.Pos.SetPos(pos.X + 0.5f, pos.Y + 1f, pos.Z + 0.5f);
         dim.CurrentPos.SetPos(entity.Pos);
-        
-        serverChannel.SendPacket(new DimensionSpawnClientResponse() {dimId = dim.subDimensionId, blockPos = localPos, localOrigin = message.blockSel.Position, vecPos = message.pos, blockIds = blockIds}, (IServerPlayer) player);
+        string colliderCode = "vehicle" + colliderCodeItterator++;
+        serverChannel.SendPacket(new DimensionSpawnClientResponse() {dimId = dim.subDimensionId, blockPos = localPos, localOrigin = message.blockSel.Position, vecPos = message.pos, blockIds = blockIds, EntityId = entity.EntityId, colliderCode = colliderCode}, (IServerPlayer) player);
         await WaitingOnClient();
         BehaviorKinematicVehicleCollider? collider = entity.GetBehavior<BehaviorKinematicVehicleCollider>();
-        collider?.SetCollisionBoxes(initialColliders, blockIds);
+        collider?.SetCollisionBoxes(initialColliders, blockIds, colliderCode);
         serverChannel.SendPacket(new VehicleBlocks() {blockIds =  blockIds, localPos = localPos, dimId = dim.subDimensionId, entityId = entity.EntityId, CoM = dim.CenterOfMass}, (IServerPlayer) player);
-        
+        entity.WatchedAttributes.SetString("vehicleColliderCode", colliderCode);
         dim.CollectChunksForSending(players);
     }
 
@@ -343,12 +344,12 @@ public class BlockyVehicleLibModSystem : ModSystem
             foreach (Cuboidf collider in colliders)
             {
                 Cuboidf collider2 = collider.RotatedCopy(0, degY, 0, new Vec3d(0.5, 0.5, 0.5));
-                collider2.X1 = (float)Math.Round(collider2.X1 + vecLocalPos[i].X, 2, MidpointRounding.ToPositiveInfinity);
+                collider2.X1 = (float)Math.Round(collider2.X1 + vecLocalPos[i].X - 0.5, 2, MidpointRounding.ToPositiveInfinity);
                 collider2.Y1 = (float)Math.Round(collider2.Y1 + vecLocalPos[i].Y, 2, MidpointRounding.ToPositiveInfinity);
-                collider2.Z1 = (float)Math.Round(collider2.Z1 + vecLocalPos[i].Z - 1, 2, MidpointRounding.ToPositiveInfinity);
-                collider2.X2 = (float)Math.Round(collider2.X2 + vecLocalPos[i].X, 2, MidpointRounding.ToPositiveInfinity);
+                collider2.Z1 = (float)Math.Round(collider2.Z1 + vecLocalPos[i].Z - 0.5, 2, MidpointRounding.ToPositiveInfinity);
+                collider2.X2 = (float)Math.Round(collider2.X2 + vecLocalPos[i].X - 0.5, 2, MidpointRounding.ToPositiveInfinity);
                 collider2.Y2 = (float)Math.Round(collider2.Y2 + vecLocalPos[i].Y, 2, MidpointRounding.ToPositiveInfinity);
-                collider2.Z2 = (float)Math.Round(collider2.Z2 + vecLocalPos[i].Z - 1, 2, MidpointRounding.ToPositiveInfinity);
+                collider2.Z2 = (float)Math.Round(collider2.Z2 + vecLocalPos[i].Z - 0.5, 2, MidpointRounding.ToPositiveInfinity);
                 boxList.Add(collider2.ToDouble());
             }
         }
@@ -381,9 +382,29 @@ public class BlockyVehicleLibModSystem : ModSystem
             colliders[i] = initialDColliders[i].ToFloat().Clone();
         }
         
-        entity.SetVehicleColliders(initialDColliders, message.blockIds);
+        capi.World.CollisionScene.UnregisterEntityColliders(message.EntityId);
         
+        capi.World.CollisionScene.RegisterTransformedCollider(
+            entity.Pos.Dimension,
+            initialDColliders,
+            entity.GetKinematicColliderTransform(),
+            true,
+            message.EntityId,
+            message.colliderCode,
+            false,
+            CollisionLayer.Solid,
+            CollisionLayer.All,
+            message.localOrigin,
+            message.blockIds);
+        entity.WatchedAttributes.SetString("vehicleColliderCode", message.colliderCode);
         capi.Network.GetChannel("VehicleNetworkApi").SendPacket(new DimensionSpawnClientComplete() {success = true});
+    }
+
+    internal long TryGetCollider(long EntityId, string ColliderCode)
+    {
+        api.World.CollisionScene.TryGetCollider(EntityId, ColliderCode, out Collider collider);
+        if (collider == null) return 0;
+        return collider.Id;
     }
     
     private void OnDimensionSpawnClientComplete(IPlayer player, DimensionSpawnClientComplete message)
@@ -402,12 +423,12 @@ public class BlockyVehicleLibModSystem : ModSystem
         _spawnSuccess = false;
     }
     
-    private async Task WaitingOnClientBehavior(BehaviorKinematicVehicleCollider? collider)
+    private async Task WaitingOnClientEntityId(Entity entity)
     {
-        if (collider == null)
+        while (entity.EntityId == 0L)
         {
-            capi.Logger.Error("Waiting on client behavior");
-            await Task.Delay(10);
+            capi.Logger.Error("Waiting on client entityId");
+            await Task.Delay(100);
         }
     }
     

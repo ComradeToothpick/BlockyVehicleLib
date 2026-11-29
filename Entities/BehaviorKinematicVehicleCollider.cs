@@ -17,7 +17,7 @@ public class BehaviorKinematicVehicleCollider(Entity entity) :
     IDisposable,
     IEntityColliderProvider
 {
-    public const string DefaultColliderCode = "vehicle";
+    public const string DefaultColliderCode = "vehicle.";
     //public CompositeShape? CollisionShape;
     public Cuboidf[] CollisionBoxes;
     [DocumentAsJson("Optional", "true", false)]
@@ -44,13 +44,9 @@ public class BehaviorKinematicVehicleCollider(Entity entity) :
     public bool wasMoving;
     public bool disposed;
     private int itteration = 0;
+    private BlockyVehicleLibModSystem modSystem;
     private JsonObject attr;
-
-    public BehaviorKinematicVehicleCollider(Entity entity, Cuboidd[] collisionBoxes, Cuboidf[] collisionFBoxes) : this(entity)
-    {
-        this.localCollisionBoxes = collisionBoxes;
-        this.CollisionBoxes = collisionFBoxes;
-    }
+    
     public override void Initialize(EntityProperties properties, JsonObject attributes)
     {
         attr = attributes;
@@ -87,7 +83,7 @@ public class BehaviorKinematicVehicleCollider(Entity entity) :
         CarryEntities = attributes["carryEntities"].AsBool(CarryEntities);
         KeepsSupportedEntitiesDry = attributes["keepsSupportedEntitiesDry"].AsBool(KeepsSupportedEntitiesDry);
         RotateWithEntity = attributes["rotateWithEntity"].AsBool(RotateWithEntity);
-        ColliderCode = DefaultColliderCode + "_" + entity.EntityId;
+        ColliderCode = entity.WatchedAttributes.GetString("vehicleColliderCode", DefaultColliderCode);
         if (string.IsNullOrEmpty(ColliderCode)) throw new InvalidOperationException($"Entity {entity.Code} requires a non-empty kinematic collider code.");
         entity.Api.Logger.Event("BehaviorKinematicVehicleCollider initialized!");
         if (entity.Api is ICoreClientAPI clientApi)
@@ -102,6 +98,7 @@ public class BehaviorKinematicVehicleCollider(Entity entity) :
     {
         if (RotateWithEntity)
             transformProvider = entity.GetInterface<IKinematicColliderTransformProvider>();
+        modSystem = entity.Api.ModLoader.GetModSystem<BlockyVehicleLibModSystem>();
         UpdateCollider(0.0f);
     }
 
@@ -140,10 +137,10 @@ public class BehaviorKinematicVehicleCollider(Entity entity) :
         EntityPlayer entity = this.capi?.World.Player.Entity;
         if (entity?.MountedOn?.Entity == this.entity && entity.MountedOn.MountSupplier.Controller == entity)
             return;
-        
+        colliderId = modSystem.TryGetCollider(this.entity.EntityId, this.entity.WatchedAttributes.GetString("vehicleColliderCode", DefaultColliderCode));
         UpdateCollider(deltaTime);
     }
-    
+
     public void UpdateCollider(float elapsedSeconds)
     {
         if (disposed)
@@ -171,14 +168,16 @@ public class BehaviorKinematicVehicleCollider(Entity entity) :
         }
         else
         {
-            entity.World.CollisionScene.UpdateColliderTransform(colliderId, entity.Pos.Dimension, this.transform, elapsedSeconds);
+            entity.World.CollisionScene.UpdateColliderTransform(colliderId, entity.Pos.Dimension, this.transform,
+                elapsedSeconds);
             wasMoving = flag;
         }
-    }
 
-    public void SetCollisionBoxes(Cuboidd[] collisionBoxes, int[] blockIds)
+}
+
+    public void SetCollisionBoxes(Cuboidd[] collisionBoxes, int[] blockIds, string newColliderCode)
     {
-        entity.Api.Logger.Event("BehaviorKinematicVehicleCollider SetCollisionBoxes Called!");
+        ColliderCode = newColliderCode;
         entity.World.CollisionScene.UnregisterEntityColliders(entity.EntityId);
         if (localCollisionBoxes == null)
         {
@@ -190,34 +189,18 @@ public class BehaviorKinematicVehicleCollider(Entity entity) :
                 localCollisionBoxes[i] = collisionBoxes[i].Clone();
             }
         }
-
-        for (int i = 0; i < collisionBoxes.Length; i++)
-        {
-            entity.Api.Logger.Event("collisionBox[" + i + "] = " + collisionBoxes[i].X1 + ", " + collisionBoxes[i].Y1 + ", " + collisionBoxes[i].Z1 + ", " + collisionBoxes[i].X2 + ", " + collisionBoxes[i].Y2 + ", " + collisionBoxes[i].Z2);
-        }
-        ColliderCode = DefaultColliderCode + "_" + entity.EntityId;
+        
         colliderId = entity.World.CollisionScene.RegisterTransformedCollider(
             entity.Pos.Dimension,
             collisionBoxes.ToList(),
             getTransform(),
             CarryEntities,
             entity.EntityId,
-            ColliderCode,
+            newColliderCode,
             KeepsSupportedEntitiesDry,
             CollisionLayer,
             CollisionMask);
-        entity.Api.Logger.Event("Collider registered! " + colliderId);
         entity.World.CollisionScene.TryGetCollider(entity.EntityId, ColliderCode, out Collider? collider);
-        if (collider != null)
-        {
-            entity.Api.Logger.Event("Collider found! " + collider.Id + ". CollisionBoxCount: " + collider.CollisionBoxCount);
-            for (int j = 0; j < collider.CollisionBoxCount; j++)
-            {
-                Cuboidd? collisionBox = collider.GetCollisionBox(j);
-                entity.Api.Logger.Event("Collision Box " + j + ": " + collisionBox.MinX + ", " + collisionBox.MinY + ", " + collisionBox.MinZ + ", " + collisionBox.MaxX + ", " + collisionBox.MaxY + ", " + collisionBox.MaxZ);
-            }
-            entity.Api.Logger.Event("Collision Box Bounds: " + collider.Bounds.MinX + ", " + collider.Bounds.MinY + ", " + collider.Bounds.MinZ + ", " + collider.Bounds.MaxX + ", " + collider.Bounds.MaxY + ", " + collider.Bounds.MaxZ);
-        }
         
         CollisionLayer = attr["collisionLayer"].AsObject(CollisionLayer);
         CollisionMask = attr["collisionMask"].AsObject(CollisionMask);
