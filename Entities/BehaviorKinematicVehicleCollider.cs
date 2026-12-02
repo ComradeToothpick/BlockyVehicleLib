@@ -68,15 +68,14 @@ public class BehaviorKinematicVehicleCollider(Entity entity) :
         else if (CollisionBoxes == null)
         {
             CollisionBoxes = cuboidfArray.Length != 0 ? new Cuboidf[cuboidfArray.Length] : throw new InvalidOperationException($"Entity {entity.Code} requires at least one kinematic collision box.");
-            for (int index1 = 0; index1 < cuboidfArray.Length; ++index1)
+            for (int i = 0; i < cuboidfArray.Length; ++i)
             {
                 Cuboidf[] collisionBoxes = CollisionBoxes;
-                int index2 = index1;
-                collisionBoxes[index2] = cuboidfArray[index1] ?? throw new InvalidOperationException($"Entity {this.entity.Code} has a null kinematic collision box.");
+                collisionBoxes[i] = cuboidfArray[i] ?? throw new InvalidOperationException($"Entity {entity.Code} has a null kinematic collision box.");
             }
             localCollisionBoxes = new Cuboidd[CollisionBoxes.Length];
-            for (int index = 0; index < CollisionBoxes.Length; ++index)
-                localCollisionBoxes[index] = CollisionBoxes[index].ToDouble();
+            for (int i = 0; i < CollisionBoxes.Length; ++i)
+                localCollisionBoxes[i] = CollisionBoxes[i].ToDouble();
         }
         CollisionLayer = attributes["collisionLayer"].AsObject(CollisionLayer);
         CollisionMask = attributes["collisionMask"].AsObject(CollisionMask);
@@ -85,11 +84,9 @@ public class BehaviorKinematicVehicleCollider(Entity entity) :
         RotateWithEntity = attributes["rotateWithEntity"].AsBool(RotateWithEntity);
         ColliderCode = entity.WatchedAttributes.GetString("vehicleColliderCode", DefaultColliderCode);
         if (string.IsNullOrEmpty(ColliderCode)) throw new InvalidOperationException($"Entity {entity.Code} requires a non-empty kinematic collider code.");
-        entity.Api.Logger.Event("BehaviorKinematicVehicleCollider initialized!");
         if (entity.Api is ICoreClientAPI clientApi)
         {
             capi = clientApi;
-            capi.Logger.Event("BehaviorKinematicVehicleCollider Client API Initialized!");
             capi.Event.RegisterRenderer(this, EnumRenderStage.Before, "vehiclekinematiccollider");
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection.Metadata.Ecma335;
 using BlockyVehicleLib.Network;
 using Vintagestory.API.Client;
@@ -167,42 +168,42 @@ public class ModSystemBlockConstruction : ModSystem
     
     protected void Event_GameWorldSave()
     {
-        (this.api as ICoreServerAPI).WorldManager.SaveGame.StoreData("blockconstructionprivileges", SerializerUtil.Serialize<Dictionary<string, ReinforcedPrivilegeGrants>>(this.privGrantsByOwningPlayerUid));
-        (this.api as ICoreServerAPI).WorldManager.SaveGame.StoreData("blockconstructionprivilegesgroup", SerializerUtil.Serialize<Dictionary<int, ReinforcedPrivilegeGrantsGroup>>(this.privGrantsByOwningGroupUid));
+        (api as ICoreServerAPI).WorldManager.SaveGame.StoreData("blockconstructionprivileges", SerializerUtil.Serialize<Dictionary<string, ReinforcedPrivilegeGrants>>(this.privGrantsByOwningPlayerUid));
+        (api as ICoreServerAPI).WorldManager.SaveGame.StoreData("blockconstructionprivilegesgroup", SerializerUtil.Serialize<Dictionary<int, ReinforcedPrivilegeGrantsGroup>>(this.privGrantsByOwningGroupUid));
     }
 
     protected void Event_SaveGameLoaded()
     {
-        byte[] data1 = (this.api as ICoreServerAPI).WorldManager.SaveGame.GetData("blockconstructionprivileges");
+        byte[] data1 = (api as ICoreServerAPI).WorldManager.SaveGame.GetData("blockconstructionprivileges");
         if (data1 != null)
         {
             try
             {
-                this.privGrantsByOwningPlayerUid = SerializerUtil.Deserialize<Dictionary<string, ReinforcedPrivilegeGrants>>(data1);
+                privGrantsByOwningPlayerUid = SerializerUtil.Deserialize<Dictionary<string, ReinforcedPrivilegeGrants>>(data1);
             }
             catch
             {
-                this.api.World.Logger.Notification("Unable to load player->group privileges for the block construction system. Exception thrown when trying to deserialize it. Will be discarded.");
+                api.World.Logger.Notification("Unable to load player->group privileges for the block construction system. Exception thrown when trying to deserialize it. Will be discarded.");
             }
         }
-        byte[] data2 = (this.api as ICoreServerAPI).WorldManager.SaveGame.GetData("blockconstructionprivilegesgroup");
+        byte[] data2 = (api as ICoreServerAPI).WorldManager.SaveGame.GetData("blockconstructionprivilegesgroup");
         if (data2 == null)
             return;
         try
         {
-            this.privGrantsByOwningGroupUid = SerializerUtil.Deserialize<Dictionary<int, ReinforcedPrivilegeGrantsGroup>>(data2);
+            privGrantsByOwningGroupUid = SerializerUtil.Deserialize<Dictionary<int, ReinforcedPrivilegeGrantsGroup>>(data2);
         }
         catch
         {
-            this.api.World.Logger.Notification("Unable to load group->player privileges for the block construction system. Exception thrown when trying to deserialize it. Will be discarded.");
+            api.World.Logger.Notification("Unable to load group->player privileges for the block construction system. Exception thrown when trying to deserialize it. Will be discarded.");
         }
     }
     
     protected void addConstructableBehavior()
     {
-        foreach (Block block in this.api.World.Blocks)
+        foreach (Block block in api.World.Blocks)
         {
-            if (!(block.Code == null) && block.Id != 0 && this.IsConstructable(block))
+            if (!(block.Code == null) && block.Id != 0 && IsConstructable(block))
             {
                 block.BlockBehaviors = block.BlockBehaviors.Append(new BlockBehaviorConstructable(block));
                 block.CollectibleBehaviors = block.CollectibleBehaviors.Append(new BlockBehaviorConstructable(block));
@@ -213,6 +214,48 @@ public class ModSystemBlockConstruction : ModSystem
     protected bool IsConstructable(Block block)
     {//Leave this checking for the reinforcable trait because it saves having to sort that out myself
         return (!this.reasonableConstructions || (block.BlockMaterial != EnumBlockMaterial.Plant && block.BlockMaterial != EnumBlockMaterial.Water && block.BlockMaterial != EnumBlockMaterial.Snow && block.BlockMaterial != EnumBlockMaterial.Leaves && block.BlockMaterial != EnumBlockMaterial.Lava && block.BlockMaterial != EnumBlockMaterial.Sand && block.BlockMaterial != EnumBlockMaterial.Gravel) || (block.Attributes != null && block.Attributes["reinforcable"].AsBool(false))) && (block.Attributes == null || block.Attributes["reinforcable"].AsBool(true));
+    }
+
+    public void CollectConstructedBlocks(BlockPos startPos, out BlockPos[] blockPos, out int[] blockIds)
+    {
+        List<BlockPos> checkedBlocks = new List<BlockPos>();
+        List<BlockPos> queue = new List<BlockPos>();
+        Dictionary<BlockPos, int> blockPosToId = new Dictionary<BlockPos, int>();
+        queue.Add(startPos.Copy());
+        /*int j = -1;*/
+        while (queue.Count > 0)
+        {
+            BlockPos blockPos2 = queue[0];
+            queue.RemoveAt(0);
+            if (checkedBlocks.Contains(blockPos2))
+                continue;
+            checkedBlocks.Add(blockPos2);
+            if (IsConstructed(blockPos2))
+            {
+                blockPosToId.Add(new BlockPos(
+                        blockPos2.Z - startPos.Z, blockPos2.Y - startPos.Y, blockPos2.X - startPos.X),
+                    api.World.BlockAccessor.GetBlock(blockPos2).Id);
+                /*j++;
+                blockPosList.Insert(j, blockPos2);
+                blockIdList.Insert(j, api.World.BlockAccessor.GetBlock(blockPos2).Id);*/
+                if (!checkedBlocks.Contains(blockPos2.UpCopy()))//+y
+                    queue.Add(blockPos2.UpCopy());
+                if (!checkedBlocks.Contains(blockPos2.DownCopy()))//-y
+                    queue.Add(blockPos2.DownCopy());
+                if (!checkedBlocks.Contains(blockPos2.NorthCopy()))//-z
+                    queue.Add(blockPos2.NorthCopy());
+                if (!checkedBlocks.Contains(blockPos2.SouthCopy()))//+z
+                    queue.Add(blockPos2.SouthCopy());
+                if (!checkedBlocks.Contains(blockPos2.EastCopy()))//+x
+                    queue.Add(blockPos2.EastCopy());
+                if (!checkedBlocks.Contains(blockPos2.WestCopy()))//-x
+                    queue.Add(blockPos2.WestCopy());
+            }
+        }
+        
+        blockPos = blockPosToId.Keys.ToArray();
+        blockIds = blockPosToId.Values.ToArray();
+        api.Logger.Event("blockPos.Length: " + blockPos.Length + ", blockIds.Length: " + blockIds.Length);
     }
     
     public ItemSlot FindResourceForConstructing(IPlayer byPlayer)
@@ -302,10 +345,10 @@ public class ModSystemBlockConstruction : ModSystem
         Dictionary<int, BlockConstruction> constructionsAt = this.getOrCreateConstructionsAt(pos);
         if (constructionsAt == null)
             return;
-        int localIndex = this.toLocalIndex(pos);
+        int localIndex = toLocalIndex(pos);
         if (!constructionsAt.ContainsKey(localIndex) || !constructionsAt.Remove(localIndex))
             return;
-        this.SaveConstructions(constructionsAt, pos);
+        SaveConstructions(constructionsAt, pos);
     }
     
     public bool IsConstructed(BlockPos pos)
@@ -315,7 +358,7 @@ public class ModSystemBlockConstruction : ModSystem
         {
             return false;
         }
-        int index3d = this.toLocalIndex(pos);
+        int index3d = toLocalIndex(pos);
         return constructionsOfChunk.ContainsKey(index3d);
     }
     
@@ -326,7 +369,7 @@ public class ModSystemBlockConstruction : ModSystem
         {
             return false;
         }
-        int index3d = this.toLocalIndex(pos);
+        int index3d = toLocalIndex(pos);
         BlockConstruction bco;
         return constructionsOfChunk.TryGetValue(index3d, out bco) && bco.Locked && bco.PlayerUID != forPlayer.PlayerUID && forPlayer.GetGroup(bco.GroupUid) == null && (this.GetAccessFlags(bco.PlayerUID, bco.GroupUid, forPlayer) & EnumBlockAccessFlags.Use) <= EnumBlockAccessFlags.None && (forPlayer.WorldData.CurrentGameMode != EnumGameMode.Creative || !forPlayer.HasPrivilege(Privilege.commandplayer));
     }
@@ -371,7 +414,7 @@ public class ModSystemBlockConstruction : ModSystem
     
     protected int toLocalIndex(BlockPos pos)
     {
-        return this.toLocalIndex(pos.X % 32, pos.Y % 32, pos.Z % 32);
+        return toLocalIndex(pos.X % 32, pos.Y % 32, pos.Z % 32);
     }
     
     protected int toLocalIndex(int x, int y, int z)
@@ -434,13 +477,13 @@ public class ModSystemBlockConstruction : ModSystem
                 Strength = strength
             };
         }
-        this.SaveConstructions(constructionsAt, pos);
+        SaveConstructions(constructionsAt, pos);
         return true;
     }
     
     public void StrengthenMultiBlocks(BlockPos startPos, BlockPos endPos, IPlayer byPlayer, int strength, int forGroupUid = 0)
     {
-        if (this.api.Side == EnumAppSide.Client)
+        if (api.Side == EnumAppSide.Client)
         {
             return;
         }
@@ -452,8 +495,8 @@ public class ModSystemBlockConstruction : ModSystem
             BlockPos pos = new BlockPos(x, y, z);
             if (block.HasBehavior<BlockBehaviorConstructable>(false))
             {
-                constructionsAt = this.getOrCreateConstructionsAt(pos);
-                int localIndex = this.toLocalIndex(pos);
+                constructionsAt = getOrCreateConstructionsAt(pos);
+                int localIndex = toLocalIndex(pos);
                 if (constructionsAt.ContainsKey(localIndex))
                 {
                     BlockConstruction blockConstruction = constructionsAt[localIndex];

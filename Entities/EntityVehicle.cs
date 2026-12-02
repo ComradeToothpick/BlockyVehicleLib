@@ -29,17 +29,12 @@ public class EntityVehicle : EntityChunky, IKinematicColliderTransformProvider
     public double[] qRotation;
     public double[] angVelocity = new double[4];
     public bool spawned = false;
-
-    /*public Cuboidf[] CollisionBoxes;
-    public Cuboidd[] DCollisionBoxes;*/
+    
     public int[] blockIds;
     internal BehaviorKinematicVehicleCollider? kinematicCollider;
-    //internal BehaviorKinematicVehicleCollider kinematicCollider;
-    //private BlockPos minPos = new BlockPos(1);
-    //private BlockPos maxPos = new BlockPos(1);
-    //private const int dimRadius = 8;
+    
     private BlockPos localOrigin;
-    public override bool ApplyGravity => false;//I really didn't expect this to just work as well as it did, still lots of work to do though
+    public override bool ApplyGravity => true;
     public override bool IsInteractable => true;
     public bool IsRigidBody => true;
     
@@ -110,22 +105,17 @@ public class EntityVehicle : EntityChunky, IKinematicColliderTransformProvider
             if (tickCounter % 100 == tickOffset)//Need a better way to call this when needed
             {
                 if (kinematicCollider == null) kinematicCollider = GetBehavior<BehaviorKinematicVehicleCollider>();
-                if (kinematicCollider == null) Api.Logger.Error("Kinematic collider is still null");
-                else Api.Logger.Error("Kinematic collider is not null!");
                 UpdateBlocks();
             }
             tickCounter++;
 
             if (tickCounter == 100) tickCounter = 0;
-            //Api.Logger.Event("Rotation values: "  + qRotation[0] + ", " + qRotation[1] + ", " + qRotation[2] + ", " + qRotation[3]);
+            
             qRotation = ApplyRotation(angVelocity, qRotation, dt);
             float[] angles = Quaterniond.ToEulerAngles(qRotation);
-            //Pos.Roll = angles[0];
-            //Pos.Yaw = angles[1];
-            //Pos.Pitch = angles[2];
+            
             Pos!.Motion.X = 0.01d;
             ((BlockyVehicle)blocks).CurrentPos.SetPos(Pos);//Ensures no desync
-            //Api.Logger.Event("World Pos: " + Pos);
         }
     }
 
@@ -133,25 +123,11 @@ public class EntityVehicle : EntityChunky, IKinematicColliderTransformProvider
     {
         if (collisionBoxes == null)
         {
-            Api.Logger.Error("Collision boxes are null!");
             return;
         }
-        /*DCollisionBoxes = collisionBoxes;
-        CollisionBoxes = new Cuboidf[collisionBoxes.Length];
-        for (int i = 0; i < collisionBoxes.Length; i++)
-        {
-            if (collisionBoxes[i] == null) collisionBoxes[i] = new Cuboidd(0, 0, 0, 0, 0, 0);
-            CollisionBoxes[i] = collisionBoxes[i].ToFloat().Clone();
-        }*/
-
         if (kinematicCollider != null)
         {
-            Api.Logger.Event("Setting kinematic colliders");
             kinematicCollider.SetCollisionBoxes(collisionBoxes, blockIds, newColliderCode);
-        }
-        else
-        {
-            Api.Logger.Error("Kinematic colliders behavior is null");
         }
     }
     
