@@ -275,11 +275,11 @@ public class BlockyVehicleLibModSystem : ModSystem
         entity.Pos.SetPos(pos.X + 0.5f, pos.Y + 1f, pos.Z + 0.5f);
         dim.CurrentPos.SetPos(entity.Pos);
         string colliderCode = "vehicle" + colliderCodeItterator++;
-        serverChannel.SendPacket(new DimensionSpawnClientResponse() {dimId = dim.subDimensionId, blockPos = localPos, localOrigin = message.blockSel.Position, vecPos = message.pos, blockIds = totalBlockIds, EntityId = entity.EntityId, colliderCode = colliderCode}, (IServerPlayer) player);
+        serverChannel.SendPacket(new DimensionSpawnClientResponse() {dimId = dim.subDimensionId, blockPos = localPos, localOrigin = message.blockSel.Position, vecPos = message.pos, blockIds = blockIds, EntityId = entity.EntityId, colliderCode = colliderCode}, (IServerPlayer) player);
         await WaitingOnClient();
         BehaviorKinematicVehicleCollider? collider = entity.GetBehavior<BehaviorKinematicVehicleCollider>();
         collider?.SetCollisionBoxes(initialColliders, totalBlockIds, colliderCode);
-        serverChannel.SendPacket(new VehicleBlocks() {blockIds =  totalBlockIds, localPos = localPos, dimId = dim.subDimensionId, entityId = entity.EntityId, CoM = dim.CenterOfMass}, (IServerPlayer) player);
+        //serverChannel.SendPacket(new VehicleBlocks() {blockIds =  blockIds, localPos = localPos, dimId = dim.subDimensionId, entityId = entity.EntityId, CoM = dim.CenterOfMass}, (IServerPlayer) player);
         entity.WatchedAttributes.SetString("vehicleColliderCode", colliderCode);
         dim.CollectChunksForSending(players);
     }
@@ -355,15 +355,14 @@ public class BlockyVehicleLibModSystem : ModSystem
             vecLocalPos[i].Y = (float) (localPos[i].Y);
             vecLocalPos[i].Z = (float) (localPos[i].X);
         }
-        
         List<Cuboidd> boxList = new List<Cuboidd>();
         List<int> idList = new List<int>();
-        for (int i = 0; i < localPos.Length; i++)
+        for (int i = 0; i < vecLocalPos.Length; i++)
         {
             Block block = dim.GetBlock(blockIds[i]);
             api.Logger.Event("Block: " + i + ", Block ID: " + blockIds[i] + ", Code: " + block.Code.Path);
             int degY = 0;
-            if (block.Code.Path.Contains("-north-"))
+            /*if (block.Code.Path.Contains("-north-"))
             {
                 degY = 0;
             }
@@ -380,23 +379,23 @@ public class BlockyVehicleLibModSystem : ModSystem
             if (block.Code.Path.Contains("-east-"))
             {
                 degY = 270;
-            }
+            }*/
             Cuboidf[] colliders = block.CollisionBoxes;
             foreach (Cuboidf collider in colliders)
             {
-                idList.Add(blockIds[i]);
+                idList.Add(block.BlockId);
                 Cuboidf collider2 = collider.RotatedCopy(0, degY, 0, new Vec3d(0.5, 0.5, 0.5));
                 Cuboidf collider3 = new Cuboidf();
-                collider3.X1 = (float)Math.Round(collider2.Z1 + vecLocalPos[i].X - 0.5, 2, MidpointRounding.ToPositiveInfinity);
+                collider3.X1 = (float)Math.Round(collider2.X1 + vecLocalPos[i].X - 0.5, 2, MidpointRounding.ToPositiveInfinity);
                 collider3.Y1 = (float)Math.Round(collider2.Y1 + vecLocalPos[i].Y, 2, MidpointRounding.ToPositiveInfinity);
-                collider3.Z1 = (float)Math.Round(collider2.X1 + vecLocalPos[i].Z - 0.5, 2, MidpointRounding.ToPositiveInfinity);
-                collider3.X2 = (float)Math.Round(collider2.Z2 + vecLocalPos[i].X - 0.5, 2, MidpointRounding.ToPositiveInfinity);
+                collider3.Z1 = (float)Math.Round(collider2.Z1 + vecLocalPos[i].Z - 0.5, 2, MidpointRounding.ToPositiveInfinity);
+                collider3.X2 = (float)Math.Round(collider2.X2 + vecLocalPos[i].X - 0.5, 2, MidpointRounding.ToPositiveInfinity);
                 collider3.Y2 = (float)Math.Round(collider2.Y2 + vecLocalPos[i].Y, 2, MidpointRounding.ToPositiveInfinity);
-                collider3.Z2 = (float)Math.Round(collider2.X2 + vecLocalPos[i].Z - 0.5, 2, MidpointRounding.ToPositiveInfinity);
+                collider3.Z2 = (float)Math.Round(collider2.Z2 + vecLocalPos[i].Z - 0.5, 2, MidpointRounding.ToPositiveInfinity);
+                collider3.RoundToFracsOfOne10thousand();
                 boxList.Add(collider3.ToDouble());
             }
         }
-        api.Logger.Event("Collected " + boxList.Count + " blocks");
         totalBlockIds = idList.ToArray();
         for (int i = 0; i < boxList.Count; i++)
         {
@@ -420,15 +419,8 @@ public class BlockyVehicleLibModSystem : ModSystem
         EntityVehicle entity = EntityVehicle.CreateVehicle(capi, dim);
         
         capi.World.SpawnEntity(entity);
-        
         EntityVehicle.InitializeVehicle(entity, dim);//re-initialize to fix desync issue
-        
         Cuboidd[] initialDColliders = CollectBlocks(message.blockIds, message.blockPos, dim.subDimensionId, out int[] totalBlockIds);
-        Cuboidf[] colliders = new Cuboidf[initialDColliders.Length];
-        for (int i = 0; i < initialDColliders.Length; i++)
-        {
-            colliders[i] = initialDColliders[i].ToFloat().Clone();
-        }
         
         capi.World.CollisionScene.UnregisterEntityColliders(message.EntityId);
         
@@ -442,7 +434,7 @@ public class BlockyVehicleLibModSystem : ModSystem
             false,
             CollisionLayer.Solid,
             CollisionLayer.All,
-            null,
+            message.blockPos[0],
             totalBlockIds);
         entity.WatchedAttributes.SetString("vehicleColliderCode", message.colliderCode);
         capi.Network.GetChannel("VehicleNetworkApi").SendPacket(new DimensionSpawnClientComplete() {success = true});

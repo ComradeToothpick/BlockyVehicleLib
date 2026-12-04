@@ -58,7 +58,12 @@ public class ItemVehicleWand : Item
         
         base.OnLoaded(coreApi);
     }
-    
+
+    public override WorldInteraction[] GetHeldInteractionHelp(ItemSlot inSlot)
+    {
+        return base.GetHeldInteractionHelp(inSlot);
+    }
+
     public override void OnHeldInteractStart(
         ItemSlot slot,
         EntityAgent byEntity,

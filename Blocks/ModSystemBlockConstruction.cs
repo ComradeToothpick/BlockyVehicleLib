@@ -234,7 +234,7 @@ public class ModSystemBlockConstruction : ModSystem
             {
                 blockPosToId.Add(new BlockPos(
                         blockPos2.Z - startPos.Z, blockPos2.Y - startPos.Y, blockPos2.X - startPos.X),
-                    api.World.BlockAccessor.GetBlock(blockPos2).Id);
+                    api.World.BlockAccessor.GetBlock(blockPos2).BlockId);
                 /*j++;
                 blockPosList.Insert(j, blockPos2);
                 blockIdList.Insert(j, api.World.BlockAccessor.GetBlock(blockPos2).Id);*/

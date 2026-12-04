@@ -71,7 +71,17 @@ public class BlockBehaviorConstructable : BlockBehaviorReinforcable
 
         base.OnBlockExploded(world, pos, explosionCenter, blastType, ref handling);
     }
-    
+
+    public override void GetPlacedBlockName(StringBuilder sb, IWorldAccessor world, BlockPos pos)
+    {
+        ModSystemBlockConstruction modBco = world.Api.ModLoader.GetModSystem<ModSystemBlockConstruction>();
+        if (modBco != null && modBco.IsConstructed(pos))
+        {
+            sb.Insert(0, Lang.Get("Constructed "));
+        }
+        base.GetPlacedBlockName(sb, world, pos);
+    }
+
     public override float GetMiningSpeedModifier(IWorldAccessor world, BlockPos pos, IPlayer byPlayer)
     {
         ModSystemBlockReinforcement modBre = world.Api.ModLoader.GetModSystem<ModSystemBlockReinforcement>();
@@ -111,33 +121,43 @@ public class BlockBehaviorConstructable : BlockBehaviorReinforcable
         if (modBre != null)
         {
             BlockReinforcement bre = modBre.GetReinforcment(pos);
-            if (bre == null) return null;
+            if (bre != null)
+            {
 
-            if (bre.GroupUid != 0)
-            {
-                sb.AppendLine(Lang.Get(bre.Locked ? "Has been locked and reinforced by group {0}." : "Has been reinforced by group {0}.", bre.LastGroupname));
-            } else
-            {
-                sb.AppendLine(Lang.Get(bre.Locked ? "Has been locked and reinforced by {0}." : "Has been reinforced by {0}.", bre.LastPlayername));
+                if (bre.GroupUid != 0)
+                {
+                    sb.AppendLine(Lang.Get(
+                        bre.Locked
+                            ? "Has been locked and reinforced by group {0}."
+                            : "Has been reinforced by group {0}.", bre.LastGroupname));
+                }
+                else
+                {
+                    sb.AppendLine(Lang.Get(
+                        bre.Locked ? "Has been locked and reinforced by {0}." : "Has been reinforced by {0}.",
+                        bre.LastPlayername));
+                }
+
+                sb.AppendLine(Lang.Get("Reinforcement Strength: {0}", bre.Strength));
             }
-
-            sb.AppendLine(Lang.Get("Reinforcement Strength: {0}", bre.Strength));
         }
         if (modBco != null)
         {
             BlockConstruction bco = modBco.GetConstruction(pos);
-            if (bco == null) return null;
-            
-            if (bco.GroupUid != 0)
+            if (bco != null)
             {
-                sb.AppendLine(Lang.Get("Has been constructed by group {0}.", bco.LastGroupname));
-            }
-            else
-            {
-                sb.AppendLine(Lang.Get("Has been constructed by {0}.", bco.LastPlayername));
-            }
 
-            sb.AppendLine(Lang.Get("Construction Strength: {0}", bco.Strength));
+                if (bco.GroupUid != 0)
+                {
+                    sb.AppendLine(Lang.Get("Has been constructed by group {0}.", bco.LastGroupname));
+                }
+                else
+                {
+                    sb.AppendLine(Lang.Get("Has been constructed by {0}.", bco.LastPlayername));
+                }
+
+                sb.AppendLine(Lang.Get("Construction Strength: {0}", bco.Strength));
+            }
         }
         if (sb.ToString() != string.Empty) return sb.ToString();
         return null;
